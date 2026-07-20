@@ -11,6 +11,7 @@ import time
 import cupy as cp
 import isaacteleop.viz as viz
 
+from adamo_isaac_teleop.device import DeviceSink, from_isaac_controller
 from adamo_isaac_teleop.video import AdamoVideoSource
 
 
@@ -85,9 +86,26 @@ def main() -> int:
     plane_size = (args.plane_width, args.plane_width * eye_height / eye_width)
 
     with cp.cuda.Device(args.gpu_id):
+        controllers = None
+        control_pipeline = None
         cfg = viz.VizSessionConfig()
         cfg.app_name = "adamo-televiz"
         cfg.mode = viz.DisplayMode.kXr if args.mode == "xr" else viz.DisplayMode.kWindow
+        if args.mode == "xr":
+            from isaacteleop.deviceio import DeviceIOSession
+            from isaacteleop.retargeting_engine.deviceio_source_nodes import ControllersSource
+            from isaacteleop.retargeting_engine.interface import OutputCombiner
+
+            controllers = ControllersSource(name="controllers")
+            control_pipeline = OutputCombiner(
+                {
+                    ControllersSource.LEFT: controllers.output(ControllersSource.LEFT),
+                    ControllersSource.RIGHT: controllers.output(ControllersSource.RIGHT),
+                }
+            )
+            cfg.required_extensions = DeviceIOSession.get_required_extensions(
+                [controllers.get_tracker()]
+            )
         session = viz.VizSession.create(cfg)
 
         layer_cfg = viz.QuadLayerConfig()
@@ -113,6 +131,24 @@ def main() -> int:
             gpu_id=args.gpu_id,
             library=args.library,
         )
+        teleop = None
+        control_session = None
+        control_sink = None
+        if args.mode == "xr":
+            import adamo
+            from isaacteleop.oxr import OpenXRSessionHandles
+            from isaacteleop.teleop_session_manager import TeleopSession, TeleopSessionConfig
+
+            teleop = TeleopSession(
+                TeleopSessionConfig(
+                    app_name="adamo-televiz-control",
+                    pipeline=control_pipeline,
+                    oxr_handles=OpenXRSessionHandles(*session.get_oxr_handles()),
+                )
+            )
+            teleop.__enter__()
+            control_session = adamo.connect(api_key=api_key, protocol="quic", mtls=True)
+            control_sink = DeviceSink(f"{args.robot}-isaac", control_session)
         stopping = False
 
         def stop(_signum=None, _frame=None):
@@ -131,6 +167,15 @@ def main() -> int:
         )
         try:
             while not stopping and not session.should_close():
+                if teleop is not None:
+                    control = teleop.step()
+                    for side, key in (
+                        ("left", controllers.LEFT),
+                        ("right", controllers.RIGHT),
+                    ):
+                        value = from_isaac_controller(side, control[key])
+                        if value is not None:
+                            control_sink.controller(value)
                 frame = source.latest()
                 if frame is not None:
                     left, right = split_views(frame.image, args.stereo_layout)
@@ -153,6 +198,10 @@ def main() -> int:
                     time.sleep(0.001)
         finally:
             source.stop()
+            if teleop is not None:
+                teleop.__exit__(None, None, None)
+            if control_session is not None:
+                control_session.close()
             session.destroy()
     return 0
 

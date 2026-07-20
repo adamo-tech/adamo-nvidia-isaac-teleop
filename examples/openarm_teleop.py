@@ -90,7 +90,8 @@ def device_interface(session_in, session_out, sides, stop: threading.Event) -> N
             aim_q = c.tip_orientation if c.tip_orientation is not None else c.orientation
             sink.controller(ControllerDevice(
                 side=s, grip_position=c.position, grip_orientation=c.orientation,
-                aim_position=aim_p, aim_orientation=aim_q, buttons={"trigger": c.trigger}))
+                aim_position=aim_p, aim_orientation=aim_q,
+                buttons={"trigger_value": c.trigger}))
         time.sleep(dt)
 
 
@@ -233,7 +234,7 @@ def main() -> int:
                 if dev is None:
                     continue
                 # gripper: trigger -> open/close
-                trig = float(np.clip(dev.buttons.get("trigger", 0.0), 0.0, 1.0))
+                trig = float(np.clip(dev.buttons.get("trigger_value", 0.0), 0.0, 1.0))
                 grip_q = GRIPPER_OPEN + trig * (GRIPPER_CLOSED - GRIPPER_OPEN)
                 arms[s].set_gripper(grip_q, kp=args.kp, kd=args.kd)
                 # arm: Isaac retarget -> DLS velocity IK

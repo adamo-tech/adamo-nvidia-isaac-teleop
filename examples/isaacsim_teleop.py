@@ -88,7 +88,8 @@ def device_interface(session_in, session_out, side, stop):
             aim_q = c.tip_orientation if c.tip_orientation is not None else c.orientation
             sink.controller(ControllerDevice(
                 side=side, grip_position=c.position, grip_orientation=c.orientation,
-                aim_position=aim_p, aim_orientation=aim_q, buttons={"trigger": c.trigger}))
+                aim_position=aim_p, aim_orientation=aim_q,
+                buttons={"trigger_value": c.trigger}))
         time.sleep(dt)
 
 
@@ -124,7 +125,7 @@ def main() -> int:
                 rd = prev
             step_delta = (rd - prev) * args.sensitivity
             prev = rd
-            grip = 1.0 if (dev and dev.buttons.get("trigger", 0.0) > 0.5) else -1.0
+            grip = 1.0 if (dev and dev.buttons.get("trigger_value", 0.0) > 0.5) else -1.0
             action = torch.tensor(
                 [[step_delta[0], step_delta[1], step_delta[2], 0.0, 0.0, 0.0, grip]],
                 dtype=torch.float32, device=device,

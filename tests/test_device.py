@@ -12,6 +12,8 @@ from adamo_isaac_teleop.device import (
     ControllerDevice,
     decode_controller,
     encode_controller,
+    from_isaac_controller,
+    to_isaac_controller,
 )
 
 
@@ -22,7 +24,7 @@ def test_controller_round_trip():
         grip_orientation=np.array([0.0, 0.0, 0.0, 1.0]),
         aim_position=np.array([0.25, 0.5, -0.5]),
         aim_orientation=np.array([0.5, 0.5, 0.5, 0.5]),
-        buttons={"trigger": 1.0, "squeeze": 0.5},
+        buttons={"trigger_value": 1.0, "squeeze_value": 0.5},
         grip_valid=True,
         aim_valid=False,
     )
@@ -37,6 +39,31 @@ def test_controller_round_trip():
     assert out.aim_valid is False
     # all buttons present; unset ones default to 0.0
     assert set(out.buttons) == set(BUTTONS)
-    assert out.buttons["trigger"] == 1.0
-    assert out.buttons["squeeze"] == 0.5
-    assert out.buttons["primary"] == 0.0
+    assert out.buttons["trigger_value"] == 1.0
+    assert out.buttons["squeeze_value"] == 0.5
+    assert out.buttons["primary_click"] == 0.0
+
+
+def test_canonical_isaac_controller_survives_wire_round_trip():
+    from isaacteleop.retargeting_engine.interface import OptionalTensorGroup
+    from isaacteleop.retargeting_engine.tensor_types import ControllerInput
+    from isaacteleop.retargeting_engine.tensor_types import ControllerInputIndex as i
+
+    controller = OptionalTensorGroup(ControllerInput())
+    controller[i.GRIP_POSITION] = np.array([1.0, 2.0, 3.0], np.float32)
+    controller[i.GRIP_ORIENTATION] = np.array([0.0, 0.0, 0.0, 1.0], np.float32)
+    controller[i.GRIP_IS_VALID] = True
+    controller[i.AIM_POSITION] = np.array([4.0, 5.0, 6.0], np.float32)
+    controller[i.AIM_ORIENTATION] = np.array([0.5, 0.5, 0.5, 0.5], np.float32)
+    controller[i.AIM_IS_VALID] = True
+    for field in BUTTONS:
+        controller[getattr(i, field.upper())] = 0.25
+
+    wire = encode_controller(from_isaac_controller("right", controller))
+    restored = to_isaac_controller(decode_controller(wire))
+
+    assert not restored.is_none
+    np.testing.assert_array_equal(restored[i.GRIP_POSITION], controller[i.GRIP_POSITION])
+    np.testing.assert_array_equal(restored[i.AIM_ORIENTATION], controller[i.AIM_ORIENTATION])
+    for field in BUTTONS:
+        assert restored[getattr(i, field.upper())] == controller[getattr(i, field.upper())]
