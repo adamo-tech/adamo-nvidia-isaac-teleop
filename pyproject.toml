@@ -28,6 +28,7 @@ dependencies = [
 # Hardware example only: OpenArm bimanual over a Waveshare USB-CAN-FD adapter,
 # with Placo inverse kinematics. Not needed to use the library itself.
 openarm = ["placo", "python-can", "python-dotenv"]
+televiz = ["cupy-cuda12x", "isaacteleop>=1.4.0"]
 dev = ["ruff", "pytest"]
 
 [project.urls]

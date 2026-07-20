@@ -59,6 +59,50 @@ Isaac Lab installed.
 ./isaaclab.sh -p examples/isaacsim_teleop.py --task Isaac-Lift-Cube-Franka-IK-Rel-v0
 ```
 
+### Televiz — native video frontend
+
+Use Adamo for camera compression, WAN transport, FEC, decompression, and upload into
+caller-owned CUDA memory, then display the stream with Isaac Teleop's native
+Vulkan/OpenXR renderer. The Python adapter never materializes a second host frame;
+`adamo-c` writes into the reusable CuPy buffer consumed by Televiz.
+
+On the Linux RTX workstation, build `adamo-c` with video support and point the adapter
+at the resulting shared library:
+
+```bash
+cmake -S ../adamo-network/adamo-c -B ../adamo-network/adamo-c/build \
+  -DADAMO_BUILD_VIDEO=ON
+cmake --build ../adamo-network/adamo-c/build -j
+export ADAMO_LIBRARY="$PWD/../adamo-network/adamo-c/build/cargo-target/release/libadamo.so"
+export ADAMO_API_KEY=ak_...
+```
+
+Install an IsaacTeleop wheel that includes Televiz, plus the CUDA adapter dependency:
+
+```bash
+.venv/bin/pip install -e ".[televiz]"
+```
+
+Start with a desktop window. The configured dimensions are the decoded, packed frame
+dimensions and must match the robot track:
+
+```bash
+python examples/televiz_adamo.py my-robot --track main \
+  --width 1920 --height 1080 --mode window
+```
+
+For OpenXR, use `--mode xr`. Packed stereo tracks can be split into per-eye Televiz
+buffers with `--stereo-layout sbs` or `--stereo-layout tb`:
+
+```bash
+python examples/televiz_adamo.py my-robot --track stereo \
+  --width 3840 --height 1080 --mode xr --stereo-layout sbs
+```
+
+Requirements: Linux, an NVIDIA GPU/CUDA 12, Vulkan, GStreamer decoder plugins, and an
+OpenXR runtime for XR mode. `ADAMO_LIBRARY` must name an `adamo-c` build compiled with
+`ADAMO_BUILD_VIDEO=ON`.
+
 ## Use in your own robot
 
 The library gives you the operator's input over Adamo and Isaac's retargeting; you
@@ -113,6 +157,7 @@ src/adamo_isaac_teleop/
 examples/
   openarm_teleop.py    real OpenArm (Placo IK + Waveshare CAN)
   isaacsim_teleop.py   Isaac Lab environment (x86 + RTX)
+  televiz_adamo.py     native Televiz viewer using Adamo video transport
 ```
 
 ## Isaac Teleop data format (reference)
